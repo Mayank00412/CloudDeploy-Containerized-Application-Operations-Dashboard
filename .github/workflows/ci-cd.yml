@@ -1,0 +1,65 @@
+name: CI and ECR publish
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate application and build images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and build frontend
+        working-directory: frontend
+        run: npm install && npm run build
+      - name: Check backend syntax
+        working-directory: backend
+        run: node --check src/server.js
+      - name: Build container images
+        run: |
+          docker build -t clouddeploy-api:${GITHUB_SHA} ./backend
+          docker build -t clouddeploy-web:${GITHUB_SHA} ./frontend
+
+  publish-ecr:
+    name: Publish to Amazon ECR (main and version tags)
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push images
+        env:
+          REGISTRY: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$REGISTRY/clouddeploy-api:$IMAGE_TAG" ./backend
+          docker build -t "$REGISTRY/clouddeploy-web:$IMAGE_TAG" ./frontend
+          docker push "$REGISTRY/clouddeploy-api:$IMAGE_TAG"
+          docker push "$REGISTRY/clouddeploy-web:$IMAGE_TAG"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            docker tag "$REGISTRY/clouddeploy-api:$IMAGE_TAG" "$REGISTRY/clouddeploy-api:latest"
+            docker tag "$REGISTRY/clouddeploy-web:$IMAGE_TAG" "$REGISTRY/clouddeploy-web:latest"
+            docker push "$REGISTRY/clouddeploy-api:latest"
+            docker push "$REGISTRY/clouddeploy-web:latest"
+          fi

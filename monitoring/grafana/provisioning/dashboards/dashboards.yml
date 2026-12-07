@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: CloudDeploy
+    orgId: 1
+    folder: CloudDeploy
+    type: file
+    options:
+      path: /etc/grafana/dashboards
+

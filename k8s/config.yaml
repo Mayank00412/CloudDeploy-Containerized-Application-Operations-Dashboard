@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clouddeploy-config
+  namespace: clouddeploy
+data:
+  NODE_ENV: "production"
+  SERVICE_NAME: "CloudDeploy API"
+  DEPLOY_REGION: "aws-region-set-at-deploy"
+---
+# Template only: create the Secret from your own values with kubectl; never commit credentials.
+# kubectl -n clouddeploy create secret generic clouddeploy-secrets --from-literal=API_TOKEN='replace-me'
+# This starter API does not require API_TOKEN; the template shows the safe Secret workflow.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: clouddeploy-secrets
+  namespace: clouddeploy
+type: Opaque
+stringData:
+  API_TOKEN: "replace-before-deploy"
